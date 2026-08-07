@@ -203,7 +203,7 @@ Lakebase and traditional analytics tables (like Delta Lake tables) serve fundame
 * **Higher Latency**: Individual row operations are slower (seconds), but huge scans are faster
 * **Use Case**: Data warehousing, analytics, ML training data, reports
 
-###Why Lakebase for this app?
+### Why Lakebase for this app?
 A support ticket system needs instant read-after-write consistency, foreign key relationships, and sub-second response times for individual tickets. Users expect to create a ticket and see it immediately. Storing this in Delta Lake would require complex workarounds for immediate consistency and would perform poorly for single-row lookups.
 
 However, **analytics tables complement this perfectly**: We could stream ticket data from Lakebase to Delta Lake for historical analysis, trend reporting, and ML models predicting ticket resolution times.
