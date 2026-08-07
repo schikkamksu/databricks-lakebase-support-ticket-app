@@ -7,7 +7,7 @@ Run this once before starting the application for the first time.
 """
 
 import os
-import lakebase_oauth as db
+import lakebase as db
 
 def setup_database():
     """Execute the schema.sql file to create database tables."""

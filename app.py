@@ -2,13 +2,15 @@
 Support Ticket Tracking System
 A Flask application connected to Lakebase (Databricks-managed Postgres)
 
-SECURITY: Uses OAuth tokens for database access (no stored passwords)
+SECURITY: Uses native Postgres password authentication via Databricks secrets.
+Connection URL is stored in the 'database/lakebase-url' secret.
 """
 
 from flask import Flask, render_template, request, redirect, url_for, flash
 import yaml
 import os
-import lakebase_oauth as db
+import lakebase as db
+from databricks.sdk import WorkspaceClient
 
 # Initialize Flask app
 app = Flask(__name__)
@@ -18,14 +20,25 @@ config_path = os.path.join(os.path.dirname(__file__), 'app.yaml')
 with open(config_path, 'r') as f:
     config = yaml.safe_load(f)
 
-# Secure secret key for Flask sessions (generated with secrets.token_hex(32))
-app.secret_key = 'ca02fdf5cbf59742da54c58a9d3099444575d30a50a4b883ef99e5087d658077'
+# Secure secret key for Flask sessions - retrieved from Databricks secrets
+# Run setup_secrets.py first to store the secret key
+try:
+    w = WorkspaceClient()
+    app.secret_key = w.secrets.get_secret(scope='support-ticket-app', key='flask-secret-key').value
+except Exception as e:
+    print(f"Warning: Could not retrieve secret key from Databricks: {e}")
+    print("Please run setup_secrets.py first to configure secrets.")
+    raise
 
 
 @app.route('/')
 def index():
     """Dashboard - Show ticket statistics and list all tickets."""
     try:
+        # Get filter parameters
+        status_filter = request.args.get('status', '')
+        priority_filter = request.args.get('priority', '')
+        
         # Get ticket statistics by status
         stats_query = """
             SELECT 
@@ -47,19 +60,54 @@ def index():
             status_key = row['status'].lower().replace(' ', '_')
             stats[status_key] = row['count']
         
-        # Get all tickets ordered by creation date (newest first)
+        # Build dynamic query with filters
         tickets_query = """
-            SELECT ticket_id, title, status, priority, created_by, created_at
-            FROM tickets
-            ORDER BY created_at DESC
+            SELECT 
+                t.ticket_id, 
+                t.title, 
+                t.status, 
+                t.priority, 
+                t.created_by, 
+                t.created_at,
+                COUNT(tm.message_id) as message_count
+            FROM tickets t
+            LEFT JOIN ticket_messages tm ON t.ticket_id = tm.ticket_id
         """
-        tickets = db.run_query(tickets_query)
         
-        return render_template('index.html', stats=stats, tickets=tickets)
+        where_clauses = []
+        params = []
+        
+        if status_filter:
+            where_clauses.append("t.status = %s")
+            params.append(status_filter)
+        
+        if priority_filter:
+            where_clauses.append("t.priority = %s")
+            params.append(priority_filter)
+        
+        if where_clauses:
+            tickets_query += " WHERE " + " AND ".join(where_clauses)
+        
+        tickets_query += """
+            GROUP BY t.ticket_id, t.title, t.status, t.priority, t.created_by, t.created_at
+            ORDER BY t.created_at DESC
+        """
+        
+        tickets = db.run_query(tickets_query, tuple(params) if params else None)
+        
+        return render_template('index.html', 
+                             stats=stats, 
+                             tickets=tickets,
+                             status_filter=status_filter,
+                             priority_filter=priority_filter)
     
     except Exception as e:
         flash(f'Error loading dashboard: {str(e)}', 'error')
-        return render_template('index.html', stats={'open': 0, 'in_progress': 0, 'resolved': 0}, tickets=[])
+        return render_template('index.html', 
+                             stats={'open': 0, 'in_progress': 0, 'resolved': 0}, 
+                             tickets=[],
+                             status_filter='',
+                             priority_filter='')
 
 
 @app.route('/ticket/create', methods=['GET', 'POST'])
@@ -204,13 +252,10 @@ def delete_ticket(ticket_id):
 
 
 if __name__ == '__main__':
-    # Load server configuration
-    host = config['server']['host']
-    port = config['server']['port']
-    debug = config['server']['debug']
+    port = int(os.environ.get('DATABRICKS_APP_PORT', 8000))
+    app.run(host='0.0.0.0', port=port, debug=False)
     
-    print(f"Starting Support Ticket System on {host}:{port}")
-    print(f"Dashboard: http://localhost:{port}/")
-    print("\n🔒 Security: Using OAuth tokens (no stored passwords)")
+    # print(f"Starting Support Ticket System on {host}:{port}")
+    # print(f"Dashboard: http://localhost:{port}/")
+    # print("\n🔒 Security: Using password auth via Databricks secrets")
     
-    app.run(host=host, port=port, debug=debug)
