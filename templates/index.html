@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Support Ticket System{% endblock %}
+
+{% block content %}
+<h2>📊 Dashboard</h2>
+
+<div class="dashboard-stats">
+    <div class="stat-card open">
+        <h3>Open Tickets</h3>
+        <div class="count">{{ stats.open }}</div>
+        <p>Awaiting attention</p>
+    </div>
+    <div class="stat-card in-progress">
+        <h3>In Progress</h3>
+        <div class="count">{{ stats.in_progress }}</div>
+        <p>Currently being worked on</p>
+    </div>
+    <div class="stat-card resolved">
+        <h3>Resolved</h3>
+        <div class="count">{{ stats.resolved }}</div>
+        <p>Successfully closed</p>
+    </div>
+</div>
+
+<div class="ticket-list">
+    <h2>🎫 All Tickets</h2>
+    
+    {% if tickets %}
+        {% for ticket in tickets %}
+        <div class="ticket-item">
+            <div class="ticket-header">
+                <a href="{{ url_for('ticket_detail', ticket_id=ticket.ticket_id) }}" class="ticket-title">
+                    {{ ticket.title }}
+                </a>
+                <div class="ticket-badges">
+                    <span class="badge status-{{ ticket.status|lower|replace(' ', '-') }}">{{ ticket.status }}</span>
+                    <span class="badge priority-{{ ticket.priority|lower }}">{{ ticket.priority }}</span>
+                </div>
+            </div>
+            <div class="ticket-meta">
+                👤 Created by: {{ ticket.created_by }} | 📅 {{ ticket.created_at.strftime('%Y-%m-%d %H:%M') }}
+            </div>
+        </div>
+        {% endfor %}
+    {% else %}
+        <p style="text-align: center; color: #6c757d; padding: 40px;">
+            No tickets yet. Create your first ticket to get started!
+        </p>
+    {% endif %}
+</div>
+{% endblock %}
